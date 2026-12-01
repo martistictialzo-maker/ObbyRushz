@@ -193,7 +193,7 @@ function stepTo(c) {
   const st = stationAt(c);
   if (st && st !== active) return false;
   const own = ownerAt(c);
-  if (own && own !== active) { const q = paths[own]; paths[own] = q.slice(0, q.indexOf(c)); }
+  if (own && own !== active) return false;
   p.push(c);
   return true;
 }
