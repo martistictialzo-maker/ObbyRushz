@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Switch Connect Practice</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  body { background: #cfe6f2; font-family: "Segoe UI", Roboto, Arial, sans-serif; display: flex; flex-direction: column; align-items: center; user-select: none; }
+  .top { width: min(620px, 96vw); gap: 8px; display: flex; justify-content: space-between; align-items: center; margin: 12px 0 8px; }
+  .pill { background: #262626; color: #fff; padding: 8px 14px; border-radius: 10px; display: flex; gap: 16px; align-items: center; }
+  .timer { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .muted { color: #a9a9a9; font-size: 14px; }
+  .key { display: inline-block; padding: 1px 7px; border-radius: 5px; background: #444; color: #fff; font-size: 13px; border-bottom: 2px solid #1a1a1a; }
+  .panel { position: relative; background: #262626; border: 4px solid #d33a3a; border-radius: 18px; padding: 10px 22px 18px; width: min(620px, 96vw); }
+  .btnrow { display: flex; gap: 12px; justify-content: center; margin-top: 14px; }
+  .newrun { background: #444; color: #fff; border: none; border-radius: 10px; font-size: 18px; font-weight: 700; padding: 10px 22px; cursor: pointer; touch-action: manipulation; }
+  @media (max-width: 560px) {
+    .top { margin: 8px 0 6px; }
+    .pill { padding: 6px 10px; gap: 10px; }
+    .timer { font-size: 20px; }
+    .panel { padding: 6px 8px 12px; border-radius: 14px; }
+    h1 { font-size: 26px; margin: 2px 0 6px; }
+    .reset, .newrun { font-size: 17px; padding: 10px 26px; }
+    .splits { font-size: 12px; gap: 8px; flex-wrap: wrap; }
+    #overlay .big { font-size: 32px; }
+    .keyhint { display: none; }
+  }
+  h1 { margin: 4px 0 10px; text-align: center; color: #fff; font-size: 38px; font-weight: 800; letter-spacing: 1px; }
+  #board { width: 100%; max-width: calc(100dvh - 250px); min-width: 260px; margin: 0 auto; display: block; touch-action: none; cursor: pointer; }
+  .reset { touch-action: manipulation; background: #e8283c; color: #fff; border: none; border-radius: 10px; font-size: 20px; font-weight: 700; padding: 10px 46px; cursor: pointer; }
+  .reset:active { transform: translateY(2px); }
+  .splits { display: flex; gap: 10px; justify-content: center; margin-top: 10px; font-size: 14px; color: #a9a9a9; font-variant-numeric: tabular-nums; }
+  .splits span b { color: #fff; font-weight: 600; }
+  #overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; background: rgba(15,15,15,.7); border-radius: 14px; color: #fff; text-align: center; }
+  #overlay .big { font-size: 44px; font-weight: 800; }
+  #overlay .sub { font-size: 18px; margin-top: 8px; }
+  #flash { position: absolute; left: 0; right: 0; top: 45%; text-align: center; font-size: 34px; font-weight: 800; color: #fff; text-shadow: 0 3px 8px #000; opacity: 0; transition: opacity .15s; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="pill"><span class="timer" id="timer">00:00.0</span><span class="muted">Best run <b id="best" style="color:#fff">--:--.-</b></span></div>
+  <div class="pill muted keyhint"><span class="key">F</span> new run</div>
+</div>
+<div class="panel">
+  <h1 id="title">SWITCH 1/4</h1>
+  <svg id="board"></svg>
+  <div class="btnrow"><button class="reset" id="reset">RESET</button><button class="newrun" id="newrun">NEW RUN</button></div>
+  <div class="splits" id="splits"></div>
+  <div id="flash">SWITCH TURNED!</div>
+  <div id="overlay"><div class="big">Run complete!</div><div class="sub" id="runTime"></div><div class="sub" id="runSplits" style="color:#bbb"></div><div class="sub" style="color:#999">Press F or tap NEW RUN</div><button class="newrun" id="newrun2" style="margin-top:14px;pointer-events:auto">NEW RUN</button></div>
+</div>
+
+<script>
+const COLORS = {
+  B: { fill: '#2f7fff', shape: 'square' },
+  P: { fill: '#a24ee6', shape: 'hexagon' },
+  K: { fill: '#ff6fd0', shape: 'pentagon' },
+  G: { fill: '#3cc04a', shape: 'triangle' },
+  R: { fill: '#e53b2f', shape: 'circle' },
+  Y: { fill: '#f3c623', shape: 'diamond' },
+  O: { fill: '#ff8a2a', shape: 'star' }
+};
+const LEVELS = [
+  { n: 5,  cols: ['B', 'P', 'K', 'G'] },
+  { n: 7,  cols: ['B', 'P', 'K', 'G'] },
+  { n: 9,  cols: ['B', 'P', 'K', 'G', 'R'] },
+  { n: 10, cols: ['B', 'P', 'K', 'G', 'R', 'Y', 'O'] }
+];
+const SIZE = 560;
+const board = document.getElementById('board');
+board.setAttribute('viewBox', `0 0 ${SIZE} ${SIZE}`);
+
+let puzzles, level, N, CS, ends, paths, active, drawing, startTime, endTime, splits, runDone, advancing;
+
+const rnd = n => Math.floor(Math.random() * n);
+const rc = i => [Math.floor(i / N), i % N];
+
+function neighbors(i, n) {
+  const r = Math.floor(i / n), c = i % n, out = [];
+  if (r > 0) out.push(i - n);
+  if (r < n - 1) out.push(i + n);
+  if (c > 0) out.push(i - 1);
+  if (c < n - 1) out.push(i + 1);
+  return out;
+}
+
+function hamiltonPath(n) {
+  let p = [];
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) p.push(r * n + (r % 2 ? n - 1 - k : k));
+  const steps = n * n * 40;
+  for (let s = 0; s < steps; s++) {
+    if (Math.random() < 0.5) p.reverse();
+    const nb = neighbors(p[0], n).filter(x => x !== p[1]);
+    const m = nb[rnd(nb.length)];
+    const i = p.indexOf(m);
+    p = p.slice(0, i).reverse().concat(p.slice(i));
+  }
+  return p;
+}
+
+function makePuzzle(n, cols) {
+  const k = cols.length, total = n * n;
+  const minLen = Math.max(3, Math.floor(total / k * 0.45));
+  const lens = new Array(k).fill(minLen);
+  for (let r = total - minLen * k; r > 0; r--) lens[rnd(k)]++;
+  const p = hamiltonPath(n);
+  const order = cols.slice().sort(() => Math.random() - 0.5);
+  const e = {}, sol = {};
+  let at = 0;
+  order.forEach((c, idx) => { const seg = p.slice(at, at + lens[idx]); at += lens[idx]; e[c] = [seg[0], seg[seg.length - 1]]; sol[c] = seg; });
+  return { n, cols, ends: e, sol };
+}
+
+function newRun() {
+  puzzles = LEVELS.map(l => makePuzzle(l.n, l.cols));
+  splits = []; startTime = null; endTime = null; runDone = false; advancing = false;
+  document.getElementById('overlay').style.display = 'none';
+  loadLevel(0);
+}
+
+function loadLevel(i) {
+  level = i;
+  const pz = puzzles[i];
+  N = pz.n; CS = SIZE / N; ends = pz.ends;
+  paths = {}; pz.cols.forEach(c => paths[c] = []);
+  active = null; drawing = false;
+  document.getElementById('title').textContent = `SWITCH ${i + 1}/4`;
+  render(); renderSplits();
+}
+
+function stationAt(i) { for (const c in ends) if (ends[c][0] === i || ends[c][1] === i) return c; return null; }
+function ownerAt(i) { for (const c in paths) if (paths[c].includes(i)) return c; return null; }
+function isComplete(c) {
+  const p = paths[c];
+  if (p.length < 2) return false;
+  const a = p[0], b = p[p.length - 1];
+  return a !== b && ends[c].includes(a) && ends[c].includes(b);
+}
+
+function shapeSVG(shape, x, y, r, fill) {
+  const st = `fill="${fill}" stroke="#141414" stroke-width="${Math.max(2, r * 0.12)}" stroke-linejoin="round"`;
+  const poly = (n, rot, rad) => { const pts = []; for (let i = 0; i < n; i++) { const a = rot + i * 2 * Math.PI / n; pts.push((x + rad * Math.cos(a)).toFixed(1) + ',' + (y + rad * Math.sin(a)).toFixed(1)); } return `<polygon points="${pts.join(' ')}" ${st}/>`; };
+  switch (shape) {
+    case 'square': return `<rect x="${x - r * .85}" y="${y - r * .85}" width="${r * 1.7}" height="${r * 1.7}" rx="${r * .12}" ${st}/>`;
+    case 'circle': return `<circle cx="${x}" cy="${y}" r="${r * .92}" ${st}/>`;
+    case 'triangle': return `<polygon points="${x},${y - r} ${x + r * .95},${y + r * .75} ${x - r * .95},${y + r * .75}" ${st}/>`;
+    case 'diamond': return poly(4, -Math.PI / 2, r);
+    case 'pentagon': return poly(5, -Math.PI / 2, r);
+    case 'hexagon': return poly(6, 0, r);
+    case 'star': { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r * .45 : r; pts.push((x + rad * Math.cos(a)).toFixed(1) + ',' + (y + rad * Math.sin(a)).toFixed(1)); } return `<polygon points="${pts.join(' ')}" ${st}/>`; }
+  }
+}
+
+function render() {
+  let s = `<rect x="0" y="0" width="${SIZE}" height="${SIZE}" fill="#3b3b3b"/>`;
+  for (const c in paths) paths[c].forEach(i => { const [r, cc] = rc(i); s += `<rect x="${cc * CS}" y="${r * CS}" width="${CS}" height="${CS}" fill="${COLORS[c].fill}" opacity="0.25"/>`; });
+  for (let i = 1; i < N; i++) s += `<line x1="${i * CS}" y1="0" x2="${i * CS}" y2="${SIZE}" stroke="#151515" stroke-width="2"/><line x1="0" y1="${i * CS}" x2="${SIZE}" y2="${i * CS}" stroke="#151515" stroke-width="2"/>`;
+  s += `<rect x="1.5" y="1.5" width="${SIZE - 3}" height="${SIZE - 3}" fill="none" stroke="#d33a3a" stroke-width="3"/>`;
+  for (const c in paths) {
+    const p = paths[c];
+    if (p.length > 1) {
+      const pts = p.map(i => { const [r, cc] = rc(i); return `${cc * CS + CS / 2},${r * CS + CS / 2}`; }).join(' ');
+      s += `<polyline points="${pts}" fill="none" stroke="${COLORS[c].fill}" stroke-width="${CS * .36}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
+  }
+  for (const c in ends) ends[c].forEach(i => { const [r, cc] = rc(i); s += shapeSVG(COLORS[c].shape, cc * CS + CS / 2, r * CS + CS / 2, CS * .32, COLORS[c].fill); });
+  board.innerHTML = s;
+}
+
+function renderSplits() {
+  let s = '';
+  for (let i = 0; i < 4; i++) s += `<span>S${i + 1} <b>${splits[i] !== undefined ? fmt(splits[i]) : '--.-'}</b></span>`;
+  document.getElementById('splits').innerHTML = s;
+}
+
+function cellFromEvent(e) {
+  const r = board.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * SIZE, y = (e.clientY - r.top) / r.height * SIZE;
+  if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return null;
+  return Math.floor(y / CS) * N + Math.floor(x / CS);
+}
+const adjacent = (a, b) => neighbors(a, N).includes(b);
+
+function stepTo(c) {
+  const p = paths[active], last = p[p.length - 1];
+  if (c === last) return false;
+  const idx = p.indexOf(c);
+  if (idx !== -1) { paths[active] = p.slice(0, idx + 1); return true; }
+  if (isComplete(active)) return false;
+  const st = stationAt(c);
+  if (st && st !== active) return false;
+  const own = ownerAt(c);
+  if (own && own !== active) return false;
+  p.push(c);
+  return true;
+}
+
+function extendTo(target) {
+  let guard = 0;
+  while (guard++ < 40) {
+    const p = paths[active], last = p[p.length - 1];
+    if (last === target) return;
+    if (adjacent(last, target) || p.includes(target)) { stepTo(target); return; }
+    const [lr, lc] = rc(last), [tr, tc] = rc(target);
+    const dr = tr - lr, dc = tc - lc;
+    const next = Math.abs(dr) >= Math.abs(dc) ? last + Math.sign(dr) * N : last + Math.sign(dc);
+    if (!stepTo(next)) return;
+    if (paths[active][paths[active].length - 1] !== next) return;
+  }
+}
+
+board.addEventListener('pointerdown', e => {
+  if (runDone || advancing) return;
+  const c = cellFromEvent(e);
+  if (c === null) return;
+  const st = stationAt(c), own = ownerAt(c);
+  if (st) { active = st; paths[st] = [c]; }
+  else if (own) { active = own; paths[own] = paths[own].slice(0, paths[own].indexOf(c) + 1); }
+  else return;
+  if (startTime === null) startTime = performance.now();
+  drawing = true;
+  board.setPointerCapture(e.pointerId);
+  render();
+});
+board.addEventListener('pointermove', e => {
+  if (!drawing || !active) return;
+  const c = cellFromEvent(e);
+  if (c === null) return;
+  extendTo(c);
+  render();
+  checkSolved();
+});
+const stop = () => { drawing = false; active = null; checkSolved(); };
+board.addEventListener('pointerup', stop);
+board.addEventListener('pointercancel', stop);
+
+function checkSolved() {
+  if (advancing || runDone) return;
+  for (const c in paths) if (!isComplete(c)) return;
+  const used = new Set(); for (const c in paths) paths[c].forEach(i => used.add(i));
+  if (used.size !== N * N) return;
+  advancing = true; drawing = false; active = null;
+  const now = performance.now();
+  const prev = splits.reduce((a, b) => a + b, 0);
+  splits.push(now - startTime - prev);
+  renderSplits();
+  if (level === 3) { finishRun(now); return; }
+  const f = document.getElementById('flash');
+  f.style.opacity = 1;
+  setTimeout(() => { f.style.opacity = 0; advancing = false; loadLevel(level + 1); }, 450);
+}
+
+function finishRun(now) {
+  runDone = true; endTime = now;
+  const t = endTime - startTime;
+  document.getElementById('runTime').textContent = 'Time: ' + fmt(t);
+  document.getElementById('runSplits').textContent = splits.map((s, i) => `S${i + 1} ${fmt(s)}`).join('  ·  ');
+  document.getElementById('overlay').style.display = 'flex';
+  const b = loadBest();
+  if (b === null || t < b) saveBest(t);
+  showBest();
+}
+
+document.getElementById('reset').addEventListener('click', () => {
+  if (runDone || advancing) return;
+  for (const c in paths) paths[c] = [];
+  render();
+});
+document.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'f') newRun(); });
+document.getElementById('newrun').addEventListener('click', newRun);
+document.getElementById('newrun2').addEventListener('click', newRun);
+document.addEventListener('touchmove', e => { if (drawing) e.preventDefault(); }, { passive: false });
+
+function loadBest() { try { const v = localStorage.getItem('switchRunBest'); return v ? Number(v) : null; } catch (e) { return null; } }
+function saveBest(t) { try { localStorage.setItem('switchRunBest', String(t)); } catch (e) {} }
+function showBest() { const b = loadBest(); document.getElementById('best').textContent = b === null ? '--:--.-' : fmt(b); }
+function fmt(ms) { const t = Math.floor(ms / 100), m = Math.floor(t / 600), s = Math.floor((t % 600) / 10); return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + (t % 10); }
+function tick() { const ms = startTime === null ? 0 : (endTime ?? performance.now()) - startTime; document.getElementById('timer').textContent = fmt(ms); requestAnimationFrame(tick); }
+
+showBest(); newRun(); tick();
+</script>
+</body>
+</html>
