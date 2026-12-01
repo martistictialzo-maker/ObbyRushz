@@ -41,7 +41,7 @@
 </head>
 <body>
 <div class="top">
-  <div class="pill"><span class="timer" id="timer">00:00.0</span><span class="muted">Best run <b id="best" style="color:#fff">--:--.-</b></span></div>
+  <div class="pill"><span class="timer" id="timer">00:00.0</span><span class="muted">Best <b id="best" style="color:#fff">--:--.-</b></span></div>
   <div class="pill muted keyhint"><span class="key">F</span> new run</div>
 </div>
 <div class="panel">
@@ -50,7 +50,7 @@
   <div class="btnrow"><button class="reset" id="reset">RESET</button><button class="newrun" id="newrun">NEW RUN</button></div>
   <div class="splits" id="splits"></div>
   <div id="flash">SWITCH TURNED!</div>
-  <div id="overlay"><div class="big">Run complete!</div><div class="sub" id="runTime"></div><div class="sub" id="runSplits" style="color:#bbb"></div><div class="sub" style="color:#999">Press F or tap NEW RUN</div><button class="newrun" id="newrun2" style="margin-top:14px;pointer-events:auto">NEW RUN</button></div>
+  <div id="overlay"><div class="big">Switch turned!</div><div class="sub" id="runTime"></div><div class="sub" id="runSplits" style="color:#bbb"></div><div class="sub" style="color:#999">Press F or tap NEW RUN</div><button class="newrun" id="newrun2" style="margin-top:14px;pointer-events:auto">NEW RUN</button></div>
 </div>
 
 <script>
@@ -115,7 +115,7 @@ function makePuzzle(n, cols) {
 }
 
 function newRun() {
-  puzzles = LEVELS.map(l => makePuzzle(l.n, l.cols));
+  puzzles = [{ n: 10, cols: ['B','P','K','G','R','Y','O'], ends: { O:[0,29], K:[10,81], G:[26,42], Y:[27,56], B:[39,67], R:[66,77], P:[80,87] } }];
   splits = []; startTime = null; endTime = null; runDone = false; advancing = false;
   document.getElementById('overlay').style.display = 'none';
   loadLevel(0);
@@ -127,7 +127,7 @@ function loadLevel(i) {
   N = pz.n; CS = SIZE / N; ends = pz.ends;
   paths = {}; pz.cols.forEach(c => paths[c] = []);
   active = null; drawing = false;
-  document.getElementById('title').textContent = `SWITCH ${i + 1}/4`;
+  document.getElementById('title').textContent = 'SWITCH 4/4';
   render(); renderSplits();
 }
 
@@ -172,7 +172,7 @@ function render() {
 
 function renderSplits() {
   let s = '';
-  for (let i = 0; i < 4; i++) s += `<span>S${i + 1} <b>${splits[i] !== undefined ? fmt(splits[i]) : '--.-'}</b></span>`;
+  
   document.getElementById('splits').innerHTML = s;
 }
 
@@ -247,7 +247,7 @@ function checkSolved() {
   const prev = splits.reduce((a, b) => a + b, 0);
   splits.push(now - startTime - prev);
   renderSplits();
-  if (level === 3) { finishRun(now); return; }
+  finishRun(now); return;
   const f = document.getElementById('flash');
   f.style.opacity = 1;
   setTimeout(() => { f.style.opacity = 0; advancing = false; loadLevel(level + 1); }, 450);
@@ -257,7 +257,7 @@ function finishRun(now) {
   runDone = true; endTime = now;
   const t = endTime - startTime;
   document.getElementById('runTime').textContent = 'Time: ' + fmt(t);
-  document.getElementById('runSplits').textContent = splits.map((s, i) => `S${i + 1} ${fmt(s)}`).join('  ·  ');
+  
   document.getElementById('overlay').style.display = 'flex';
   const b = loadBest();
   if (b === null || t < b) saveBest(t);
@@ -274,8 +274,8 @@ document.getElementById('newrun').addEventListener('click', newRun);
 document.getElementById('newrun2').addEventListener('click', newRun);
 document.addEventListener('touchmove', e => { if (drawing) e.preventDefault(); }, { passive: false });
 
-function loadBest() { try { const v = localStorage.getItem('switchRunBest'); return v ? Number(v) : null; } catch (e) { return null; } }
-function saveBest(t) { try { localStorage.setItem('switchRunBest', String(t)); } catch (e) {} }
+function loadBest() { try { const v = localStorage.getItem('switchFourBest'); return v ? Number(v) : null; } catch (e) { return null; } }
+function saveBest(t) { try { localStorage.setItem('switchFourBest', String(t)); } catch (e) {} }
 function showBest() { const b = loadBest(); document.getElementById('best').textContent = b === null ? '--:--.-' : fmt(b); }
 function fmt(ms) { const t = Math.floor(ms / 100), m = Math.floor(t / 600), s = Math.floor((t % 600) / 10); return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + (t % 10); }
 function tick() { const ms = startTime === null ? 0 : (endTime ?? performance.now()) - startTime; document.getElementById('timer').textContent = fmt(ms); requestAnimationFrame(tick); }
