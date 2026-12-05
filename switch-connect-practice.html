@@ -66,7 +66,7 @@ const COLORS = {
 const LEVELS = [
   { n: 6,  cols: ['B', 'P', 'K', 'G'] },
   { n: 7,  cols: ['B', 'P', 'K', 'G'] },
-  { n: 9,  cols: ['B', 'P', 'K', 'G', 'R'] },
+  { n: 9,  cols: ['B', 'P', 'K', 'G', 'R', 'Y', 'O'], min: 5, max: 7 },
   { n: 10, cols: ['B', 'P', 'K', 'G', 'R', 'Y', 'O'] }
 ];
 const SIZE = 560;
@@ -115,7 +115,10 @@ function makePuzzle(n, cols) {
 }
 
 function newRun() {
-  puzzles = LEVELS.map(l => makePuzzle(l.n, l.cols));
+  puzzles = LEVELS.map(l => {
+    const count = l.min ? l.min + rnd(l.max - l.min + 1) : l.cols.length;
+    return makePuzzle(l.n, l.cols.slice(0, count));
+  });
   splits = []; startTime = null; endTime = null; runDone = false; advancing = false;
   document.getElementById('overlay').style.display = 'none';
   loadLevel(0);
